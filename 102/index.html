@@ -1,0 +1,80 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>3D Взрыв-схема сборки</title>
+<style>
+body{margin:0;background:#181a1f;color:#fff;font-family:sans-serif;overflow:hidden;touch-action:none;}
+#ui{position:fixed;top:0;left:0;right:0;padding:12px 16px;background:rgba(24,26,31,0.92);border-bottom:1px solid #333;z-index:10;}
+#title{font-size:18px;font-weight:bold;color:#ff4d4f;margin-bottom:4px;}
+#sub{font-size:14px;color:#ccc;}
+#controls{position:fixed;bottom:16px;left:16px;right:16px;background:rgba(24,26,31,0.92);padding:12px;border-radius:10px;border:1px solid #333;display:flex;align-items:center;gap:12px;}
+input[type=range]{flex:1;accent-color:#ff4d4f;height:24px;}
+canvas{display:block;width:100vw;height:100vh;}
+</style>
+</head>
+<body>
+<div id="ui"><div id="title">Загрузка...</div><div id="sub">Крутите модель пальцем</div></div>
+<canvas id="c"></canvas>
+<div id="controls"><span>Сборка</span><input id="exp" type="range" min="0" max="100" value="45"><span>Взрыв</span></div>
+<script>
+var PARTS=[{"id":"2_1","pos":"2","name":"Фронтальная2","x1":-71.2,"y1":51.3,"z1":-484.0,"x2":-41.2,"y2":351.3,"z2":-468.0,"sz":"30 x 300 x 16 мм"},{"id":"1_2","pos":"1","name":"Горизонтальная1","x1":-71.2,"y1":351.3,"z1":-484.0,"x2":228.8,"y2":367.3,"z2":116.0,"sz":"300 x 16 x 600 мм"},{"id":"2_3","pos":"2","name":"Фронтальная2","x1":-71.2,"y1":51.3,"z1":100.0,"x2":-41.2,"y2":351.3,"z2":116.0,"sz":"30 x 300 x 16 мм"},{"id":"2_4","pos":"2","name":"Фронтальная2","x1":198.8,"y1":51.3,"z1":-484.0,"x2":228.8,"y2":351.3,"z2":-468.0,"sz":"30 x 300 x 16 мм"},{"id":"2_5","pos":"2","name":"Фронтальная2","x1":198.8,"y1":51.3,"z1":100.0,"x2":228.8,"y2":351.3,"z2":116.0,"sz":"30 x 300 x 16 мм"},{"id":"2_6","pos":"2","name":"Фронтальная2","x1":212.8,"y1":51.3,"z1":70.0,"x2":228.8,"y2":351.3,"z2":100.0,"sz":"16 x 300 x 30 мм"},{"id":"2_7","pos":"2","name":"Фронтальная2","x1":-71.2,"y1":51.3,"z1":-468.0,"x2":-55.2,"y2":351.3,"z2":-438.0,"sz":"16 x 300 x 30 мм"},{"id":"2_8","pos":"2","name":"Фронтальная2","x1":212.8,"y1":51.3,"z1":-468.0,"x2":228.8,"y2":351.3,"z2":-438.0,"sz":"16 x 300 x 30 мм"},{"id":"2_9","pos":"2","name":"Фронтальная2","x1":-71.2,"y1":51.3,"z1":70.0,"x2":-55.2,"y2":351.3,"z2":100.0,"sz":"16 x 300 x 30 мм"},{"id":"1_10","pos":"1","name":"Горизонтальная1","x1":-71.2,"y1":252.3,"z1":-481.5,"x2":228.8,"y2":268.3,"z2":118.5,"sz":"300 x 16 x 600 мм"}];
+var CENTER={x:78.8,y:209.3,z:-182.8};
+var SPAN=602.5;
+var urlParams=new URLSearchParams(window.location.search);
+var targetId=urlParams.get("id")||(PARTS[0]?PARTS[0].id:"");
+var activePart=PARTS.find(function(p){return p.id===targetId;})||PARTS[0];
+if(activePart){
+  document.getElementById("title").innerText="Деталь ["+activePart.id+"] — "+activePart.name;
+  document.getElementById("sub").innerText="Позиция: "+activePart.pos+" | Габарит: "+activePart.sz;
+}
+var canvas=document.getElementById("c"),ctx=canvas.getContext("2d");
+var rotY=0.65,rotX=0.38,zoom=1.0,explode=0.45;
+var expSlider=document.getElementById("exp");
+expSlider.oninput=function(){explode=this.value/100;draw();};
+function resize(){canvas.width=window.innerWidth*devicePixelRatio;canvas.height=window.innerHeight*devicePixelRatio;draw();}
+window.onresize=resize;
+var dragging=false,lx=0,ly=0;
+canvas.onpointerdown=function(e){dragging=true;lx=e.clientX;ly=e.clientY;};
+window.onpointerup=function(){dragging=false;};
+window.onpointermove=function(e){if(!dragging)return;rotY+=(e.clientX-lx)*0.01;rotX+=(e.clientY-ly)*0.01;lx=e.clientX;ly=e.clientY;draw();};
+canvas.onwheel=function(e){zoom*=e.deltaY>0?0.9:1.1;draw();};
+function proj(x,y,z){
+  var cosY=Math.cos(rotY),sinY=Math.sin(rotY);
+  var x1=x*cosY-z*sinY,z1=z*cosY+x*sinY;
+  var cosX=Math.cos(rotX),sinX=Math.sin(rotX);
+  var y2=y*cosX-z1*sinX,z2=z1*cosX+y*sinX;
+  var scale=(Math.min(canvas.width,canvas.height)*0.55/SPAN)*zoom;
+  return{x:canvas.width/2+x1*scale,y:canvas.height/2-y2*scale,z:z2};
+}
+function drawBox(p,isTarget){
+  var pcx=(p.x1+p.x2)/2-CENTER.x,pcy=(p.y1+p.y2)/2-CENTER.y,pcz=(p.z1+p.z2)/2-CENTER.z;
+  var ox=pcx*explode*0.9,oy=pcy*explode*0.9,oz=pcz*explode*0.9;
+  var xs=[p.x1-CENTER.x+ox,p.x2-CENTER.x+ox];
+  var ys=[p.y1-CENTER.y+oy,p.y2-CENTER.y+oy];
+  var zs=[p.z1-CENTER.z+oz,p.z2-CENTER.z+oz];
+  var v=[
+    proj(xs[0],ys[0],zs[0]),proj(xs[1],ys[0],zs[0]),proj(xs[1],ys[1],zs[0]),proj(xs[0],ys[1],zs[0]),
+    proj(xs[0],ys[0],zs[1]),proj(xs[1],ys[0],zs[1]),proj(xs[1],ys[1],zs[1]),proj(xs[0],ys[1],zs[1])
+  ];
+  var faces=[[0,1,2,3],[4,5,6,7],[0,1,5,4],[2,3,7,6],[1,2,6,5],[0,3,7,4]];
+  ctx.lineWidth=isTarget?2.5*devicePixelRatio:1*devicePixelRatio;
+  ctx.strokeStyle=isTarget?"#ff4d4f":"rgba(180,200,220,0.45)";
+  ctx.fillStyle=isTarget?"rgba(255,77,79,0.55)":"rgba(100,130,160,0.12)";
+  for(var f=0;f<faces.length;f++){
+    var fc=faces[f];
+    ctx.beginPath();ctx.moveTo(v[fc[0]].x,v[fc[0]].y);
+    for(var j=1;j<4;j++)ctx.lineTo(v[fc[j]].x,v[fc[j]].y);
+    ctx.closePath();ctx.fill();ctx.stroke();
+  }
+}
+function draw(){
+  ctx.clearRect(0,0,canvas.width,canvas.height);
+  for(var i=0;i<PARTS.length;i++)if(PARTS[i].id!==targetId)drawBox(PARTS[i],false);
+  if(activePart)drawBox(activePart,true);
+}
+resize();
+</script>
+</body>
+</html>
